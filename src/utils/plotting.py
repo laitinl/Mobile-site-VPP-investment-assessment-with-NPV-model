@@ -25,6 +25,33 @@ def _case_title(letter):
     return CASE_TITLES.get(letter, f"Case {letter}")
 
 
+# Descriptive y-tick labels of the tornado plots, keyed by parameter name
+PARAM_LABELS = {
+    "battery_capacity_cost": "Battery capacity cost",
+    "fixed_battery_installation_cost": "Fixed battery installation cost",
+    "variable_battery_installation_cost": "Variable battery installation cost",
+    "vpp_controller_cost": "VPP controller cost",
+    "ffr_weight": "FFR yield",
+    "fcr_weight": "FCR yield",
+    "afrr_weight": "aFRR yield",
+    "ls_weight": "LS savings",
+    "peak_shaving_savings_per_site": "Peak shaving savings per site",
+    "connectivity_cost": "Connectivity cost",
+    "o&m_cost": "O&M cost",
+    "bsp_fee_dist": "BSP fee",
+    "site_mean_power": "Site mean power",
+    "discount_rate": "Discount rate",
+    "reserve_price_multiplier_dist": "Reserve market price",
+    "spot_volatility_multiplier_dist": "Spot price volatility",
+    "power_charge_multiplier_dist": "Power charge",
+}
+
+
+def _param_labels(names):
+    """Descriptive labels for parameter names; unknown names are kept as is."""
+    return [PARAM_LABELS.get(n, n) for n in names]
+
+
 def _to_keur(axis):
     """Show an axis holding euro values in thousand euros (k€), without e-notation."""
     axis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1e3:g}"))
@@ -456,7 +483,7 @@ def plot_tornado(sens_params, sens_array, base_npv, scenario, title=None):
     sens_minus = sens_array[:, 1, scenario]
     delta = np.abs(sens_plus - sens_minus)
     order = np.argsort(delta)
-    param_labels = np.asarray(sens_params)[order]
+    param_labels = _param_labels(np.asarray(sens_params)[order])
     y_pos = np.arange(len(order))
 
     ax = plt.gca()
@@ -555,7 +582,7 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
         # Reverse so the first listed parameter sits at the top of the barh
         order_idx = np.array([param_index[n] for n in row_params[r]][::-1], dtype=int)
         y_pos = np.arange(len(order_idx))
-        param_labels = sens_params[order_idx]
+        param_labels = _param_labels(sens_params[order_idx])
 
         for c, let in enumerate(letters):
             ax = axs[r, c]
@@ -640,15 +667,40 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
     plt.tight_layout()
     for ax in shown_ylabels:
         ax.tick_params(axis="y", labelleft=True)
+    # Left margin: room for the row label (x = 0.02) plus the widest y tick label
     plt.subplots_adjust(bottom=0.08, left=0.12)
-    # Row labels at a fixed x, centred on each row (tight_layout ignores them)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    max_width = max(
+        (
+            lbl.get_window_extent(renderer).width
+            for ax in shown_ylabels
+            for lbl in ax.get_yticklabels()
+        ),
+        default=0,
+    )
+    # Row label sits at x = 0.02 and is about one font height wide; add the
+    # tick length and pad (7 pt) plus a small gap (1 pt) before the axes
+    px_per_pt = fig.dpi / 72
+    left_px = (
+        0.02 * fig.bbox.width
+        + FONT_SIZES["row_label"] * px_per_pt * 1.1
+        + max_width
+        + 8 * px_per_pt
+    )
+    plt.subplots_adjust(left=left_px / fig.bbox.width)
+    # Row labels placed right next to the row's own y tick labels (tight_layout
+    # ignores them). A row whose first cell is empty has its labels further right.
+    fig.canvas.draw()
     for num, ax in row_label_axes.items():
         pos = ax.get_position()
+        x0 = min(lbl.get_window_extent(renderer).x0 for lbl in ax.get_yticklabels())
         fig.text(
-            0.02,
+            (x0 - 3 * px_per_pt) / fig.bbox.width,
             (pos.y0 + pos.y1) / 2,
             f"Scenario {num}",
             rotation=90,
+            horizontalalignment="right",
             verticalalignment="center",
             fontweight="bold",
             fontsize=FONT_SIZES["row_label"],
