@@ -19,6 +19,49 @@ def _to_keur(axis):
     axis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1e3:g}"))
 
 
+def _grid_layout(scenarios, results):
+    """Work out the grid for scenario labels like '1a', '2b', ...
+
+    Scenarios whose results are all zero or not finite (e.g. the baseline) are
+    empty and left out. `results` has the scenario axis last. Returns the set of
+    plotted scenario labels, the row numbers (in given order) and the sorted
+    column letters.
+    """
+    scenarios = list(scenarios)
+    results = np.asarray(results)
+    plotted = set()
+    numbers = []
+    letters = []
+    for i, s in enumerate(scenarios):
+        m = re.match(r"(\d+)(\D+)", s)
+        data = results[..., i]
+        if m and np.isfinite(data).any() and np.nanmax(np.abs(data)) > 0:
+            plotted.add(s)
+            numbers.append(m.group(1))
+            letters.append(m.group(2))
+    return plotted, list(dict.fromkeys(numbers)), sorted(set(letters))
+
+
+def _place_row_labels(fig, row_label_axes, x=0.015, extra_left=0.04):
+    """Draw "Scenario N" row labels at a fixed x, centred on each row.
+
+    Call after tight_layout. Makes extra room on the left so the labels do not
+    overlap the y labels, wherever the row's first plotted cell is.
+    """
+    fig.subplots_adjust(left=fig.subplotpars.left + extra_left)
+    for num, ax in row_label_axes.items():
+        pos = ax.get_position()
+        fig.text(
+            x,
+            (pos.y0 + pos.y1) / 2,
+            f"Scenario {num}",
+            rotation=90,
+            verticalalignment="center",
+            fontweight="bold",
+            fontsize=FONT_SIZES["row_label"],
+        )
+
+
 def plot_cumulative_npv(npvs, scenario, n_years):
     discounted_cfs = np.append(
         npvs[:, 0, scenario].reshape(-1, 1),
@@ -159,17 +202,11 @@ def plot_npv_hist_overlaid(site_powers, results_with_different_site_power, scena
     For each grid cell we look up the matching scenario and plot overlaid
     histograms for all provided `results_with_different_site_power`.
     """
-    # Extract numeric row keys and letter column keys from scenario strings
-    parsed = [re.match(r"(\d+)(\D+)", s) for s in scenarios]
-    numbers = []
-    letters = []
-    for m in parsed:
-        if m:
-            numbers.append(m.group(1))
-            letters.append(m.group(2))
-    # Keep original order but unique
-    numbers = list(dict.fromkeys(numbers))
-    letters = list(dict.fromkeys(letters))
+    # Empty scenarios (e.g. the baseline) are left out of the grid
+    scenarios = list(scenarios)
+    plotted, numbers, letters = _grid_layout(
+        scenarios, results_with_different_site_power[0]
+    )
 
     n_rows = len(numbers)
     n_cols = len(letters)
@@ -186,18 +223,20 @@ def plot_npv_hist_overlaid(site_powers, results_with_different_site_power, scena
     legend_handles = []
     legend_labels = []
 
+    titled_cols = set()
+    row_label_axes = {}
+
     for r, num in enumerate(numbers):
+        row_cols = [c for c, l in enumerate(letters) if f"{num}{l}" in plotted]
         for c, let in enumerate(letters):
             ax = axs[r, c]
             scenario_label = f"{num}{let}"
 
-            # Find the index of scenario_label in provided scenarios
-            try:
-                idx = scenarios.index(scenario_label)
-            except ValueError:
+            if scenario_label not in plotted:
                 # No data for this cell
                 ax.axis("off")
                 continue
+            idx = scenarios.index(scenario_label)
 
             # Plot each site power's histogram into this cell
             for j, results in enumerate(results_with_different_site_power):
@@ -210,15 +249,16 @@ def plot_npv_hist_overlaid(site_powers, results_with_different_site_power, scena
                     color=color,
                 )
 
-                # Collect legend patch from first valid cell (top-left)
-                if r == 0 and c == 0:
+                # Collect legend patch from the first plotted cell
+                if len(legend_handles) < len(site_powers):
                     # h[2] is a list of patches; take the first as representative
                     if len(h) >= 3 and len(h[2]) > 0:
                         legend_handles.append(h[2][0])
                         legend_labels.append(f"{site_powers[j]} kW")
 
-            # Column titles: letters (cases) on top row
-            if r == 0:
+            # Column titles: letters (cases) on the first plotted cell of each column
+            if c not in titled_cols:
+                titled_cols.add(c)
                 ax.set_title(
                     f"Case {let}",
                     fontweight="bold",
@@ -226,21 +266,12 @@ def plot_npv_hist_overlaid(site_powers, results_with_different_site_power, scena
                     fontsize=FONT_SIZES["title"],
                 )
 
-            # Row titles: scenario numbers on leftmost column
-            if c == 0:
-                ax.text(
-                    -0.25,
-                    0.5,
-                    f"Scenario {num}",
-                    transform=ax.transAxes,
-                    rotation=90,
-                    verticalalignment="center",
-                    fontweight="bold",
-                    fontsize=FONT_SIZES["row_label"],
-                )
+            # Row titles: scenario numbers on the leftmost plotted cell
+            if c == row_cols[0]:
+                row_label_axes[num] = ax
 
-            # y label only on leftmost column
-            if c == 0:
+            # y label only on leftmost plotted cell of the row
+            if c == row_cols[0]:
                 ax.set_ylabel("Density", fontsize=FONT_SIZES["label"])
 
             # xlabel only on bottom row
@@ -273,6 +304,7 @@ def plot_npv_hist_overlaid(site_powers, results_with_different_site_power, scena
 
     plt.tight_layout()
     plt.subplots_adjust(bottom=0.09)  # leave room for the legend and larger fonts
+    _place_row_labels(fig, row_label_axes)
     plt.show()
 
 
@@ -289,15 +321,9 @@ def plot_cumulative_npv_grid(results, scenarios):
     median and 95% interval of the cumulative NPV and of the discounted cash
     flow. The x-axis is shared per column and the y-axis per row.
     """
-    parsed = [re.match(r"(\d+)(\D+)", s) for s in scenarios]
-    numbers = []
-    letters = []
-    for m in parsed:
-        if m:
-            numbers.append(m.group(1))
-            letters.append(m.group(2))
-    numbers = list(dict.fromkeys(numbers))
-    letters = list(dict.fromkeys(letters))
+    # Empty scenarios (e.g. the baseline) are left out of the grid
+    scenarios = list(scenarios)
+    plotted, numbers, letters = _grid_layout(scenarios, results)
 
     n_rows = len(numbers)
     n_cols = len(letters)
@@ -312,12 +338,16 @@ def plot_cumulative_npv_grid(results, scenarios):
         sharey="row",
     )
 
+    titled_cols = set()
+    row_label_axes = {}
+
     for r, num in enumerate(numbers):
+        row_cols = [c for c, l in enumerate(letters) if f"{num}{l}" in plotted]
         for c, let in enumerate(letters):
             ax = axs[r, c]
             scenario_label = f"{num}{let}"
 
-            if scenario_label not in scenarios:
+            if scenario_label not in plotted:
                 ax.axis("off")
                 continue
             idx = scenarios.index(scenario_label)
@@ -333,7 +363,8 @@ def plot_cumulative_npv_grid(results, scenarios):
             ax.plot(years, pct_npv[::2].T, "--", color="blue")
             ax.bar(years, pct_cf[1], width=0.6, color="orange")
 
-            if r == 0:
+            if c not in titled_cols:
+                titled_cols.add(c)
                 ax.set_title(
                     f"Case {let}",
                     fontweight="bold",
@@ -341,17 +372,10 @@ def plot_cumulative_npv_grid(results, scenarios):
                     fontsize=FONT_SIZES["title"],
                 )
 
-            if c == 0:
-                ax.text(
-                    -0.3,
-                    0.5,
-                    f"Scenario {num}",
-                    transform=ax.transAxes,
-                    rotation=90,
-                    verticalalignment="center",
-                    fontweight="bold",
-                    fontsize=FONT_SIZES["row_label"],
-                )
+            if c == row_cols[0]:
+                # sharey: make sure the labels show on the leftmost plotted cell
+                ax.tick_params(axis="y", labelleft=True)
+                row_label_axes[num] = ax
                 ax.set_ylabel("NPV (k€)", fontsize=FONT_SIZES["label"])
 
             if r == n_rows - 1:
@@ -364,7 +388,7 @@ def plot_cumulative_npv_grid(results, scenarios):
             ax.grid(axis="y", alpha=0.5)
 
             # Copy of the y-axis on the right side of the rightmost column
-            if c == n_cols - 1:
+            if c == row_cols[-1]:
                 sec = ax.secondary_yaxis("right")
                 _to_keur(sec.yaxis)
                 sec.tick_params(labelsize=FONT_SIZES["ticks"])
@@ -386,6 +410,7 @@ def plot_cumulative_npv_grid(results, scenarios):
 
     plt.tight_layout()
     plt.subplots_adjust(bottom=0.09)
+    _place_row_labels(fig, row_label_axes)
     plt.show()
 
 
