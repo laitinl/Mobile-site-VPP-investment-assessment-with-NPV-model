@@ -363,6 +363,13 @@ def plot_cumulative_npv_grid(results, scenarios):
             ax.axhline(0, color="black", linewidth=1.5, zorder=1)
             ax.grid(axis="y", alpha=0.5)
 
+            # Copy of the y-axis on the right side of the rightmost column
+            if c == n_cols - 1:
+                sec = ax.secondary_yaxis("right")
+                _to_keur(sec.yaxis)
+                sec.tick_params(labelsize=FONT_SIZES["ticks"])
+                sec.set_ylabel("NPV (k€)", fontsize=FONT_SIZES["label"])
+
     legend_handles = [
         plt.Line2D([], [], color="blue", label="Median"),
         plt.Line2D([], [], color="blue", linestyle="--", label="Confidence Interval 95%"),
