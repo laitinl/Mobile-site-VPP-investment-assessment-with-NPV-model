@@ -126,12 +126,14 @@ def main():
     for i in range(len(scenarios)):
         npv_last_year = results[:, -1, i]
         print(f"Scenario {scenarios[i]} with site mean power 5 kW:")
-        print(f"Median NPV: {np.median(npv_last_year)}\n")
+        print(f"Median NPV: {np.median(npv_last_year)}")
+        print(f"5th Percentile NPV: {np.percentile(npv_last_year, 5)}")
+        print(f"95th Percentile NPV: {np.percentile(npv_last_year, 95)}\n")
 
     scenario = 4
     npv_last_year = results[:, -1, scenario]
     print(f"Median NPV: {np.median(npv_last_year)}")
-    # print(f"Standard Deviation of NPV: {np.std(npv_last_year)}")
+    print(f"Standard Deviation of NPV: {np.std(npv_last_year)}")
     print(f"Minimum NPV: {np.min(npv_last_year)}")
     print(f"Maximum NPV: {np.max(npv_last_year)}")
     print(f"5th Percentile NPV: {np.percentile(npv_last_year, 5)}")
