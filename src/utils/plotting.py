@@ -6,7 +6,7 @@ from matplotlib.ticker import FuncFormatter
 
 # Default font sizes tuned for A4 / journal figures
 FONT_SIZES = {
-    "title": 16,
+    "title": 14,
     "label": 14,
     "ticks": 12,
     "legend": 12,
