@@ -272,4 +272,4 @@ class NPVSimulator:
             sens_array[i, 0, :] = (self._calculate_npv_sensitivity(df_plus) - base_npv)/np.abs(base_npv) * 100
             sens_array[i, 1, :] = (self._calculate_npv_sensitivity(df_minus) - base_npv)/np.abs(base_npv) * 100
 
-        return param_names, sens_array
+        return param_names, sens_array, np.ravel(base_npv)

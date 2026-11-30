@@ -382,13 +382,32 @@ def plot_cumulative_npv_grid(results, scenarios):
     plt.show()
 
 
-def plot_tornado(sens_params, sens_array, scenario, title=None):
+def _add_keur_secondary_axis(ax, base_npv, label=None):
+    """Add a top x-axis converting NPV change (%) to k€ for the given base NPV (€).
+
+    Skipped when the base NPV is 0 or not finite (e.g. a baseline scenario),
+    since the % change is then undefined and cannot be converted.
+    """
+    if not np.isfinite(base_npv) or base_npv == 0:
+        return None
+    scale = abs(base_npv) / 100 / 1e3
+    sec = ax.secondary_xaxis(
+        "top", functions=(lambda x: x * scale, lambda x: x / scale)
+    )
+    sec.tick_params(labelsize=FONT_SIZES["ticks"])
+    if label:
+        sec.set_xlabel(label, fontsize=FONT_SIZES["label"])
+    return sec
+
+
+def plot_tornado(sens_params, sens_array, base_npv, scenario, title=None):
     """Plot a single tornado chart for one scenario.
 
     `sens_array` has shape (n_params, 2, n_scenarios) with index 0 the
     +20% sensitivity and index 1 the -20% sensitivity, as produced by
     NPVSimulator.run_sensitivity_analysis. All parameters are shown,
-    sorted by the magnitude of their NPV swing.
+    sorted by the magnitude of their NPV swing. `base_npv` (in €, one value
+    per scenario) converts the % change to k€ on a secondary top x-axis.
     """
     sens_plus = sens_array[:, 0, scenario]
     sens_minus = sens_array[:, 1, scenario]
@@ -404,13 +423,14 @@ def plot_tornado(sens_params, sens_array, scenario, title=None):
     ax.set_yticks(y_pos)
     ax.set_yticklabels(param_labels, fontsize=FONT_SIZES["ticks"])
     ax.legend(fontsize=FONT_SIZES["legend"])
-    ax.set_title(title, fontsize=FONT_SIZES["title"])
+    ax.set_title(title, fontsize=FONT_SIZES["title"], pad=30)
     ax.set_xlabel("NPV change (%)", fontsize=FONT_SIZES["label"])
     ax.tick_params(axis="x", labelsize=FONT_SIZES["ticks"])
+    _add_keur_secondary_axis(ax, base_npv[scenario], "NPV change (k€)")
     plt.show()
 
 
-def plot_tornado_grid(sens_params, sens_array, scenarios, row_params):
+def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
     """Plot tornado charts for all scenarios in a single grid of subplots.
 
     Grid layout:
@@ -421,6 +441,9 @@ def plot_tornado_grid(sens_params, sens_array, scenarios, row_params):
     matching the scenario axis of `sens_array` (shape: n_params x 2 x
     n_scenarios, with index 0 the +20% sensitivity and index 1 the -20%
     sensitivity, as produced by NPVSimulator.run_sensitivity_analysis).
+
+    `base_npv` (in €, one value per scenario) converts the % change to k€ on
+    a secondary top x-axis of every subplot.
 
     `row_params` chooses the parameters (y-axis) shown in each row. Either:
       - a list of parameter-name lists, one per row in order, or

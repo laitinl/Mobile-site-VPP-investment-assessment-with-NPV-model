@@ -108,13 +108,16 @@ config = {
 
 def main():
     simulator = NPVSimulator(cases, config)
-    sens_params, sens_array = simulator.run_sensitivity_analysis()
+    sens_params, sens_array, base_npv = simulator.run_sensitivity_analysis()
     scenarios = ["1a", "1b", "1c", "2a", "2b", "2c", "3a", "3b", "3c"]
     for i in range(len(scenarios)):
-        plot_tornado(sens_params, sens_array, i, title=f"Scenario {scenarios[i]}")
+        plot_tornado(
+            sens_params, sens_array, base_npv, i, title=f"Scenario {scenarios[i]}"
+        )
     plot_tornado_grid(
         sens_params,
         sens_array,
+        base_npv,
         scenarios,
         row_params=TORNADO_PARAMS,
     )
@@ -189,13 +192,16 @@ def main():
 
 def analysis():
     simulator = NPVSimulator(cases, config)
-    sens_params, sens_array = simulator.run_sensitivity_analysis()
+    sens_params, sens_array, base_npv = simulator.run_sensitivity_analysis()
     scenarios = ["1a", "1b", "1c", "2a", "2b", "2c", "3a", "3b", "3c"]
     for i in range(len(scenarios)):
-        plot_tornado(sens_params, sens_array, i, title=f"Scenario {scenarios[i]}")
+        plot_tornado(
+            sens_params, sens_array, base_npv, i, title=f"Scenario {scenarios[i]}"
+        )
     plot_tornado_grid(
         sens_params,
         sens_array,
+        base_npv,
         scenarios,
         row_params=[TORNADO_PARAMS] * 3,  # one parameter list per scenario row
     )
