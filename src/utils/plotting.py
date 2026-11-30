@@ -452,15 +452,25 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
     from `sens_params`.
     """
     # Extract numeric row keys and letter column keys from scenario strings
+    # Scenarios without a valid base NPV (e.g. the baseline) have no
+    # sensitivities and are left out of the grid.
+    scenarios = list(scenarios)
+    base_npv = np.asarray(base_npv)
     parsed = [re.match(r"(\d+)(\D+)", s) for s in scenarios]
+    all_numbers = list(dict.fromkeys(m.group(1) for m in parsed if m))
+    plotted = {
+        s
+        for s, m, b in zip(scenarios, parsed, base_npv)
+        if m and np.isfinite(b) and b != 0
+    }
     numbers = []
     letters = []
-    for m in parsed:
-        if m:
+    for s, m in zip(scenarios, parsed):
+        if s in plotted:
             numbers.append(m.group(1))
             letters.append(m.group(2))
     numbers = list(dict.fromkeys(numbers))
-    letters = list(dict.fromkeys(letters))
+    letters = sorted(set(letters))  # columns always in order a, b, c, ...
 
     n_rows = len(numbers)
     n_cols = len(letters)
@@ -470,6 +480,9 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
 
     if isinstance(row_params, dict):
         row_params = [row_params[num] for num in numbers]
+    elif len(row_params) == len(all_numbers) != n_rows:
+        # One entry per original row: keep only the rows that are plotted
+        row_params = [p for num, p in zip(all_numbers, row_params) if num in numbers]
     elif len(row_params) != n_rows:
         raise ValueError(
             f"row_params has {len(row_params)} entries but there are {n_rows} rows"
@@ -491,6 +504,9 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
 
     legend_handles = []
     legend_labels = []
+    labelled_cols = set()
+    titled_cols = set()
+    row_label_axes = {}
 
     for r, num in enumerate(numbers):
         # Reverse so the first listed parameter sits at the top of the barh
@@ -502,7 +518,7 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
             ax = axs[r, c]
             scenario_label = f"{num}{let}"
 
-            if scenario_label not in scenarios:
+            if scenario_label not in plotted:
                 ax.axis("off")
                 continue
 
@@ -515,35 +531,38 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
                 y_pos, sens_array[order_idx, 1, idx], label="Parameter decrease 20%"
             )
 
-            if r == 0 and c == 0:
+            if not legend_handles:
                 legend_handles.extend([h_plus, h_minus])
                 legend_labels.extend(
                     ["Parameter increase 20%", "Parameter decrease 20%"]
                 )
 
-            # Column titles: letters (cases) on top row
-            if r == 0:
+            # Column titles: letters (cases) on the first plotted subplot of
+            # each column (the top row may be missing, e.g. the baseline)
+            if c not in titled_cols:
+                titled_cols.add(c)
                 ax.set_title(
                     f"Case {let}",
                     fontweight="bold",
-                    pad=10,
+                    pad=40,
                     fontsize=FONT_SIZES["title"],
                 )
 
-            # y ticks/labels only on leftmost column (rest share the axis)
-            if c == 0:
+            # Label the first subplot of each column that gets a k€ axis
+            # (the baseline has no valid base NPV and is skipped)
+            sec = _add_keur_secondary_axis(
+                ax, base_npv[idx], "NPV change (k€)" if c not in labelled_cols else None
+            )
+            if sec is not None:
+                labelled_cols.add(c)
+
+            # y ticks/labels only on the leftmost plotted column of the row
+            # (rest share the axis)
+            if c == min(cc for cc, l in enumerate(letters) if f"{num}{l}" in plotted):
                 ax.set_yticks(y_pos)
                 ax.set_yticklabels(param_labels, fontsize=FONT_SIZES["ticks"])
-                ax.text(
-                    -0.6,
-                    0.5,
-                    f"Scenario {num}",
-                    transform=ax.transAxes,
-                    rotation=90,
-                    verticalalignment="center",
-                    fontweight="bold",
-                    fontsize=FONT_SIZES["row_label"],
-                )
+                ax.tick_params(axis="y", labelleft=True)
+                row_label_axes[num] = ax
             else:
                 ax.tick_params(axis="y", labelleft=False)
 
@@ -564,6 +583,31 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
             frameon=True,
         )
 
+    # Let tight_layout ignore the y tick labels and row labels so they do not
+    # add padding between the subplots (left margin is set manually below).
+    shown_ylabels = []
+    for ax in axs.flat:
+        if not ax.axison:
+            continue
+        for txt in ax.texts:
+            txt.set_in_layout(False)
+        if any(t.label1.get_visible() for t in ax.yaxis.get_major_ticks()):
+            shown_ylabels.append(ax)
+            ax.tick_params(axis="y", labelleft=False)
     plt.tight_layout()
+    for ax in shown_ylabels:
+        ax.tick_params(axis="y", labelleft=True)
     plt.subplots_adjust(bottom=0.08, left=0.12)
+    # Row labels at a fixed x, centred on each row (tight_layout ignores them)
+    for num, ax in row_label_axes.items():
+        pos = ax.get_position()
+        fig.text(
+            0.02,
+            (pos.y0 + pos.y1) / 2,
+            f"Scenario {num}",
+            rotation=90,
+            verticalalignment="center",
+            fontweight="bold",
+            fontsize=FONT_SIZES["row_label"],
+        )
     plt.show()
