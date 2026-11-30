@@ -13,6 +13,17 @@ FONT_SIZES = {
     "row_label": 14,
 }
 
+# Column titles of the scenario grids, keyed by the case letter
+CASE_TITLES = {
+    "a": "Battery size: 0h",
+    "b": "Battery size: 1h",
+    "c": "Battery size: 3h",
+}
+
+
+def _case_title(letter):
+    return CASE_TITLES.get(letter, f"Case {letter}")
+
 
 def _to_keur(axis):
     """Show an axis holding euro values in thousand euros (k€), without e-notation."""
@@ -260,7 +271,7 @@ def plot_npv_hist_overlaid(site_powers, results_with_different_site_power, scena
             if c not in titled_cols:
                 titled_cols.add(c)
                 ax.set_title(
-                    f"Case {let}",
+                    _case_title(let),
                     fontweight="bold",
                     pad=10,
                     fontsize=FONT_SIZES["title"],
@@ -366,7 +377,7 @@ def plot_cumulative_npv_grid(results, scenarios):
             if c not in titled_cols:
                 titled_cols.add(c)
                 ax.set_title(
-                    f"Case {let}",
+                    _case_title(let),
                     fontweight="bold",
                     pad=10,
                     fontsize=FONT_SIZES["title"],
@@ -574,7 +585,7 @@ def plot_tornado_grid(sens_params, sens_array, base_npv, scenarios, row_params):
             if c not in titled_cols:
                 titled_cols.add(c)
                 ax.set_title(
-                    f"Case {let}",
+                    _case_title(let),
                     fontweight="bold",
                     pad=40,
                     fontsize=FONT_SIZES["title"],
